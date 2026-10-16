@@ -55,7 +55,9 @@ Each inconsistency is listed twice: as a sentence in `issues`, and as an entry i
 
 Across the whole study you also get `UNKNOWN_QUESTION`, `UNKNOWN_VARIABLE`, `UNKNOWN_METHOD`, and `ORPHAN_OBJECTIVE`, `ORPHAN_VARIABLE`, `ORPHAN_METHOD`, `ORPHAN_ANALYSIS`, `ORPHAN_FINDING` for things nothing links to.
 
-All commands take `-o report.json`, `--html report.html` and `--strict`. Exit codes: 0 completed, 1 `--strict` and any finding other than `LINKS_COMPLETE`, 2 unusable input.
+All commands take `-o report.json`, `--html report.html` and `--strict`. Exit codes: 0 completed, 1 `--strict` and any finding other than `LINKS_COMPLETE`, 2 unusable input, 3 `--min-coverage` was not met.
+
+**Coverage.** The report has a `coverage` object and a line on stderr, for example `coverage: decided 12 of 12 questions`. Every declared question is checked, so the count is the number of questions; the `notes` say that suitability of the design, sample and analysis is not assessed. With no questions there are no items, `NEEDS_REVIEW` is reported, and `--min-coverage PCT` exits 3.
 
 ## Limits
 

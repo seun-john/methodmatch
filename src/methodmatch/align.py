@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .core import InputError, finding, report, require
+from .core import InputError, coverage, finding, report, require
 
 KINDS = ("questions", "objectives", "variables", "methods", "analyses", "findings")
 
@@ -217,6 +217,15 @@ def methodmatch(data: dict[str, Any]) -> dict[str, Any]:
     return report(
         "MethodMatch",
         out,
+        coverage=coverage(
+            "questions",
+            len(questions),
+            len(questions),
+            notes=[
+                "every declared question was checked; whether the design, sample and "
+                "analysis suit the question is not assessed"
+            ],
+        ),
         alignment=alignment,
         scope="declared links only; does not assess design, sampling, measures, causality or statistics",
     )

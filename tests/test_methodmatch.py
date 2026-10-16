@@ -212,6 +212,39 @@ def test_bad_structure_is_rejected(bad: dict[str, Any]) -> None:
         methodmatch(bad)
 
 
+def test_coverage_counts_every_question_whether_or_not_its_links_hold() -> None:
+    second = {**GOOD["questions"][0], "id": "Q2", "finding_ids": []}
+    data = variant(questions=[*GOOD["questions"], second])
+    block = methodmatch(data)["coverage"]
+    assert (block["unit"], block["items"], block["decided"], block["undecided"]) == (
+        "questions",
+        2,
+        2,
+        0,
+    )
+    assert block["reasons"] == {} and block["suppressed"] == 0
+    assert "not assessed" in block["notes"][0]
+
+
+def test_coverage_with_no_questions_has_no_items() -> None:
+    block = methodmatch(variant(questions=[], objectives=[], findings=[]))["coverage"]
+    assert (block["items"], block["decided"]) == (0, 0)
+
+
+def test_cli_min_coverage_and_summary_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    src = tmp_path / "study.json"
+    out = tmp_path / "r.json"
+    src.write_text(json.dumps(GOOD), encoding="utf-8")
+    assert main(["check", str(src), "-o", str(out), "--min-coverage", "100"]) == 0
+    assert "coverage: decided 1 of 1 questions" in capsys.readouterr().err
+    empty = variant(questions=[], objectives=[], findings=[])
+    src.write_text(json.dumps(empty), encoding="utf-8")
+    assert main(["check", str(src), "-o", str(out), "--min-coverage", "1"]) == 3
+    assert main(["check", str(src), "-o", str(out), "--strict", "--min-coverage", "1"]) == 1
+
+
 def test_cli(tmp_path: Path) -> None:
     src = tmp_path / "study.json"
     src.write_text(json.dumps(GOOD), encoding="utf-8")
