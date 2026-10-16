@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `BROKEN_ALIGNMENT` findings carry `problems`: each inconsistency with the variable, method, analysis or finding it concerns. The sentences in `issues` now also name the method or analysis and the variables not declared.
+- Fixed "No question uses this analyse" (now "analysis").
+
 ## 0.1.0
 
 First release.

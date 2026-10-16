@@ -42,6 +42,7 @@ def methodmatch(data: dict[str, Any]) -> dict[str, Any]:
     for qid, question in questions.items():
         missing: list[str] = []
         issues: list[str] = []
+        problems: list[dict[str, Any]] = []  # the same issues, naming the records involved
         var_ids = _links(question, "variable_ids")
         method_id, analysis_id = question.get("method_id"), question.get("analysis_id")
         finding_ids = _links(question, "finding_ids")
@@ -55,27 +56,57 @@ def methodmatch(data: dict[str, Any]) -> dict[str, Any]:
                 used["variables"].add(vid)
             else:
                 issues.append(f"unknown variable: {vid}")
+                problems.append({"problem": "unknown_variable", "variable": vid})
         if method_id not in methods:
             missing.append("method")
         else:
             used["methods"].add(method_id)
             declared = _links(methods[method_id], "variable_ids")
-            if any(v not in declared for v in var_ids):
-                issues.append("the method does not declare all of the question's variables")
+            lacking = [v for v in var_ids if v not in declared]
+            if lacking:
+                issues.append(
+                    "the method does not declare all of the question's variables "
+                    f"(method {method_id}; not declared: {', '.join(lacking)})"
+                )
+                problems.append(
+                    {"problem": "method_lacks_variables", "method": method_id, "variables": lacking}
+                )
         if analysis_id not in analyses:
             missing.append("analysis")
         else:
             used["analyses"].add(analysis_id)
             analysis = analyses[analysis_id]
-            if any(v not in _links(analysis, "variable_ids") for v in var_ids):
-                issues.append("the analysis does not declare all of the question's variables")
+            lacking = [v for v in var_ids if v not in _links(analysis, "variable_ids")]
+            if lacking:
+                issues.append(
+                    "the analysis does not declare all of the question's variables "
+                    f"(analysis {analysis_id}; not declared: {', '.join(lacking)})"
+                )
+                problems.append(
+                    {
+                        "problem": "analysis_lacks_variables",
+                        "analysis": analysis_id,
+                        "variables": lacking,
+                    }
+                )
             if method_id not in _links(analysis, "method_ids"):
-                issues.append("the analysis is not linked to the question's method")
+                issues.append(
+                    "the analysis is not linked to the question's method "
+                    f"(analysis {analysis_id}; method {method_id})"
+                )
+                problems.append(
+                    {
+                        "problem": "analysis_not_linked_to_method",
+                        "analysis": analysis_id,
+                        "method": method_id,
+                    }
+                )
         if not finding_ids:
             missing.append("findings")
         for fid in finding_ids:
             if fid not in findings:
                 issues.append(f"unknown finding: {fid}")
+                problems.append({"problem": "unknown_finding", "finding": fid})
                 continue
             used["findings"].add(fid)
             linked = findings[fid]
@@ -84,6 +115,15 @@ def methodmatch(data: dict[str, Any]) -> dict[str, Any]:
                 or linked.get("analysis_id") != analysis_id
             ):
                 issues.append(f"finding {fid} does not link back to this question and analysis")
+                problems.append(
+                    {
+                        "problem": "finding_not_linked_back",
+                        "finding": fid,
+                        "question_analysis": analysis_id,
+                        "finding_analysis": linked.get("analysis_id"),
+                        "links_question": qid in _links(linked, "question_ids"),
+                    }
+                )
         used["objectives"].update(objective_ids)
         row = {
             "question_id": qid,
@@ -104,6 +144,7 @@ def methodmatch(data: dict[str, Any]) -> dict[str, Any]:
                 **row,
                 missing=missing,
                 issues=issues,
+                problems=problems,
             )
         )
 
@@ -129,15 +170,15 @@ def methodmatch(data: dict[str, Any]) -> dict[str, Any]:
                     "ORPHAN_OBJECTIVE", "No question addresses this objective.", objective=ident
                 )
             )
-    for kind, label in (
-        ("variables", "ORPHAN_VARIABLE"),
-        ("methods", "ORPHAN_METHOD"),
-        ("analyses", "ORPHAN_ANALYSIS"),
-        ("findings", "ORPHAN_FINDING"),
+    for kind, singular, label in (
+        ("variables", "variable", "ORPHAN_VARIABLE"),
+        ("methods", "method", "ORPHAN_METHOD"),
+        ("analyses", "analysis", "ORPHAN_ANALYSIS"),
+        ("findings", "finding", "ORPHAN_FINDING"),
     ):
         for ident in tables[kind]:
             if ident not in used[kind]:
-                out.append(finding(label, f"No question uses this {kind[:-1]}.", record=ident))
+                out.append(finding(label, f"No question uses this {singular}.", record=ident))
     # Cross-references inside methods and analyses.
     for ident, row in methods.items():
         for vid in _links(row, "variable_ids"):

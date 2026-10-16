@@ -41,6 +41,18 @@ Per question you get `LINKS_COMPLETE` or `BROKEN_ALIGNMENT` with the objective, 
 - a finding does not link back to the question and the analysis;
 - an id points at something that does not exist.
 
+Each inconsistency is listed twice: as a sentence in `issues`, and as an entry in `problems` that names the records involved, so a script can tell which variable, method, analysis or finding to look at:
+
+| `problem` | Keys naming the records |
+| --- | --- |
+| `unknown_variable`, `unknown_finding` | `variable` or `finding` (the id that does not exist) |
+| `method_lacks_variables` | `method`, `variables` (the question's variables the method does not declare) |
+| `analysis_lacks_variables` | `analysis`, `variables` |
+| `analysis_not_linked_to_method` | `analysis`, `method` |
+| `finding_not_linked_back` | `finding`; `question_analysis`, `finding_analysis` and `links_question` say why |
+
+`question_analysis` is the analysis the question names. It is context, not the faulty record, so it is not under the key `analysis`.
+
 Across the whole study you also get `UNKNOWN_QUESTION`, `UNKNOWN_VARIABLE`, `UNKNOWN_METHOD`, and `ORPHAN_OBJECTIVE`, `ORPHAN_VARIABLE`, `ORPHAN_METHOD`, `ORPHAN_ANALYSIS`, `ORPHAN_FINDING` for things nothing links to.
 
 All commands take `-o report.json`, `--html report.html` and `--strict`. Exit codes: 0 completed, 1 `--strict` and any finding other than `LINKS_COMPLETE`, 2 unusable input.

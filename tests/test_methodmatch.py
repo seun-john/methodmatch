@@ -76,6 +76,78 @@ def test_analysis_must_cover_variables_and_method() -> None:
     assert "analysis does not declare" in issues and "not linked to the question's method" in issues
 
 
+def test_method_issue_names_the_method_and_the_missing_variables() -> None:
+    data = variant(methods=[{"id": "M1", "variable_ids": ["V1"]}])
+    evidence = question_finding(data)
+    assert evidence["problems"] == [
+        {"problem": "method_lacks_variables", "method": "M1", "variables": ["V2"]}
+    ]
+    assert any("method M1; not declared: V2" in i for i in evidence["issues"])
+
+
+def test_analysis_issues_name_the_analysis_variables_and_method() -> None:
+    data = variant(analyses=[{"id": "A1", "variable_ids": ["V1"], "method_ids": []}])
+    problems = question_finding(data)["problems"]
+    assert {
+        "problem": "analysis_lacks_variables",
+        "analysis": "A1",
+        "variables": ["V2"],
+    } in problems
+    assert {
+        "problem": "analysis_not_linked_to_method",
+        "analysis": "A1",
+        "method": "M1",
+    } in problems
+
+
+def test_finding_problem_names_only_the_finding_as_its_subject() -> None:
+    data = variant(findings=[{"id": "F1", "question_ids": [], "analysis_id": "A9"}])
+    [problem] = question_finding(data)["problems"]
+    assert problem == {
+        "problem": "finding_not_linked_back",
+        "finding": "F1",
+        "question_analysis": "A1",
+        "finding_analysis": "A9",
+        "links_question": False,
+    }
+    assert "analysis" not in problem  # the question's analysis is context, not the faulty record
+
+
+def test_unknown_references_are_named() -> None:
+    unknown = variant(
+        questions=[
+            {**GOOD["questions"][0], "variable_ids": ["V1", "NOPE"], "finding_ids": ["F1", "F9"]}
+        ]
+    )
+    got = question_finding(unknown)["problems"]
+    assert {"problem": "unknown_variable", "variable": "NOPE"} in got
+    assert {"problem": "unknown_finding", "finding": "F9"} in got
+
+
+def test_complete_study_has_no_problems() -> None:
+    assert methodmatch(GOOD)["findings"][0]["evidence"]["problems"] == []
+
+
+def test_orphan_messages_use_correct_singular_nouns() -> None:
+    data = variant(
+        variables=[*GOOD["variables"], {"id": "V9"}],
+        methods=[*GOOD["methods"], {"id": "M9"}],
+        analyses=[*GOOD["analyses"], {"id": "A9"}],
+        findings=[*GOOD["findings"], {"id": "F9", "question_ids": ["Q1"], "analysis_id": "A1"}],
+    )
+    messages = {
+        f["status"]: f["message"]
+        for f in methodmatch(data)["findings"]
+        if f["status"].startswith("ORPHAN_")
+    }
+    assert messages == {
+        "ORPHAN_VARIABLE": "No question uses this variable.",
+        "ORPHAN_METHOD": "No question uses this method.",
+        "ORPHAN_ANALYSIS": "No question uses this analysis.",
+        "ORPHAN_FINDING": "No question uses this finding.",
+    }
+
+
 def test_finding_must_link_back() -> None:
     data = variant(findings=[{"id": "F1", "question_ids": [], "analysis_id": "A9"}])
     assert any("does not link back" in i for i in question_finding(data)["issues"])
