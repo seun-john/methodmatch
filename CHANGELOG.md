@@ -11,6 +11,9 @@
 - `skeleton thesis.docx`: builds a study file from the objectives, research questions and hypotheses in a Word document.
 - The HTML report shows the item and the details (what is missing, each inconsistency) for every finding.
 - A deeply nested JSON file is an input error (exit 2) rather than a crash.
+- Coverage counts a question or hypothesis as undecided when its links point at unknown records or it names neither a method nor an analysis, so `--min-coverage` means something.
+- Optional variable `type` and analysis `test`: `TEST_MISMATCH` when, for example, χ² is run on a continuous score.
+- Optional `instrument` list of questionnaire sections: `UNMEASURED_OBJECTIVE` when no section measures an objective's variables.
 - The report has a `coverage` block (questions checked), a one-line summary on stderr and in the HTML report, and a note that suitability is not assessed.
 - `--min-coverage PCT`: exit 3 when fewer than PCT percent of items were decided and nothing else failed.
 - `BROKEN_ALIGNMENT` findings carry `problems`: each inconsistency with the variable, method, analysis or finding it concerns. The sentences in `issues` now also name the method or analysis and the variables not declared.

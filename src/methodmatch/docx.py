@@ -104,7 +104,7 @@ def skeleton(path: str | Path, limit: int = LIMIT) -> dict[str, Any]:
     # A heading also appears in the table of contents or in later chapters; keep the run with
     # the most items (the first one on a tie).
     found = {name: max(rows, key=len, default=[]) for name, rows in runs.items()}
-    objectives = [
+    objectives: list[dict[str, Any]] = [
         {"id": f"O{i}", "text": text, "question_ids": []}
         for i, text in enumerate(found["objectives"], 1)
     ]

@@ -400,3 +400,117 @@ def test_skeleton_refuses_a_document_with_a_dtd(tmp_path: Path) -> None:
         archive.writestr("word/document.xml", xml)
     with pytest.raises(InputError, match="DTD"):
         docx.skeleton(path)
+
+
+# Coverage: "decided" always equalled the number of questions, so --min-coverage could only
+# fail with no questions. A question whose links point at records that do not exist, or that
+# names neither a method nor an analysis, cannot have its consistency checked.
+def test_coverage_leaves_out_items_whose_links_cannot_be_checked() -> None:
+    data = study()
+    data["questions"][0]["analysis_id"] = "regression"  # no such analysis
+    del data["questions"][1]["method_id"]
+    del data["questions"][1]["analysis_id"]
+    block = methodmatch(data)["coverage"]
+    assert (block["items"], block["decided"], block["undecided"]) == (3, 1, 2)
+    assert block["reasons"] == {"no method or analysis declared": 1, "links to unknown records": 1}
+
+
+def test_cli_min_coverage_fails_when_links_cannot_be_checked(tmp_path: Path) -> None:
+    data = study()
+    data["questions"][0]["analysis_id"] = "regression"
+    src = tmp_path / "s.json"
+    src.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", str(src), "-o", str(tmp_path / "r.json"), "--min-coverage", "90"]) == 3
+
+
+# Missing feature 3: variable types and a simple test/variable compatibility check.
+def typed(**tests: str) -> dict[str, Any]:
+    data = study()
+    kinds = {"knowledge": "continuous", "utilisation": "binary", "education": "categorical",
+             "age": "continuous"}
+    for row in data["variables"]:
+        row["type"] = kinds[row["id"]]
+    for row in data["analyses"]:
+        if row["id"] in tests:
+            row["test"] = tests[row["id"]]
+    return data
+
+
+def mismatches(data: dict[str, Any]) -> list[dict[str, Any]]:
+    return [f["evidence"] for f in methodmatch(data)["findings"] if f["status"] == "TEST_MISMATCH"]
+
+
+def test_chi_square_on_categorical_variables_is_fine() -> None:
+    assert mismatches(typed(chisq="chi_square")) == []
+
+
+def test_chi_square_on_a_raw_score_is_flagged() -> None:
+    data = typed(chisq="chi_square")
+    data["analyses"][1]["variable_ids"] = ["education", "knowledge"]
+    found = mismatches(data)
+    assert len(found) == 1 and found[0]["analysis"] == "chisq"
+    assert "knowledge" in found[0]["reason"]
+
+
+@pytest.mark.parametrize(
+    ("test", "variables", "ok"),
+    [
+        ("t_test", ["knowledge", "utilisation"], True),
+        ("t_test", ["education", "utilisation"], False),
+        ("anova", ["knowledge", "education"], True),
+        ("correlation", ["knowledge", "age"], True),
+        ("correlation", ["knowledge", "education"], False),
+        ("logistic_regression", ["utilisation", "education", "age"], True),
+        ("logistic_regression", ["knowledge", "education"], False),
+    ],
+)
+def test_test_compatibility(test: str, variables: list[str], ok: bool) -> None:
+    data = typed(chisq=test)
+    data["analyses"][1]["variable_ids"] = variables
+    assert (mismatches(data) == []) is ok
+
+
+def test_untyped_variables_are_not_judged() -> None:
+    data = study()
+    data["analyses"][1]["test"] = "chi_square"
+    data["analyses"][1]["variable_ids"] = ["education", "knowledge"]
+    assert mismatches(data) == []
+
+
+def test_bad_variable_type_is_an_input_error() -> None:
+    data = study()
+    data["variables"][0]["type"] = "numeric-ish"
+    with pytest.raises(InputError, match=r"variables\[knowledge\]"):
+        methodmatch(data)
+
+
+# Missing feature 5: the questionnaire should cover every objective.
+def test_instrument_that_misses_an_objective_is_flagged() -> None:
+    data = study(
+        instrument=[
+            {"id": "A", "name": "Socio-demographics", "variable_ids": ["age", "education"]},
+            {"id": "B", "name": "Knowledge", "variable_ids": ["knowledge"]},
+        ]
+    )
+    found = [f["evidence"] for f in methodmatch(data)["findings"]
+             if f["status"] == "UNMEASURED_OBJECTIVE"]
+    assert found == [{"objective": "O2", "variables": ["utilisation"]}]
+
+
+def test_instrument_covering_every_objective_passes(tmp_path: Path) -> None:
+    data = study(
+        instrument=[
+            {"id": "A", "variable_ids": ["age", "education"]},
+            {"id": "B", "variable_ids": ["knowledge", "utilisation"]},
+        ]
+    )
+    src = tmp_path / "s.json"
+    src.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", str(src), "--strict", "-o", str(tmp_path / "r.json")]) == 0
+
+
+def test_instrument_naming_an_unknown_variable_is_flagged() -> None:
+    data = study(instrument=[{"id": "A", "variable_ids": ["knowledge", "utilisation", "iq"]}])
+    found = [f["evidence"] for f in methodmatch(data)["findings"]
+             if f["status"] == "UNKNOWN_VARIABLE"]
+    assert found == [{"section": "A", "variable": "iq"}]

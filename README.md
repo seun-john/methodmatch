@@ -42,6 +42,10 @@ methodmatch check study.json -o report.json --html report.html --strict
 
 **Proposals.** Run `methodmatch check proposal.json --stage proposal` for Chapters One to Three: findings are not expected yet, so `findings` may be left out and a question with no findings is not broken.
 
+**Variable types and tests.** Give a variable `"type"` (`categorical`, `binary`, `ordinal` or `continuous`) and an analysis `"test"` (`chi_square`, `t_test`, `anova`, `correlation` or `logistic_regression`) and MethodMatch reports `TEST_MISMATCH` when the test cannot be run on those types: χ² on a continuous score, a t-test without a continuous outcome and a two-group variable, ANOVA without a continuous outcome and a grouping variable, correlation on a categorical variable, logistic regression without a binary outcome. An analysis is judged only when it names a test and all its variables have a type; other test names are not judged.
+
+**Questionnaire coverage.** Add an optional `instrument` list of questionnaire sections, each with `id`, `name` and `variable_ids`. Each objective whose questions' variables no section measures is reported as `UNMEASURED_OBJECTIVE`, and a section naming an unknown variable as `UNKNOWN_VARIABLE`.
+
 **Design rules.** `--design-rules` adds `DESIGN_RULE` findings when the number of objectives differs from the number of research questions, when an objective does not have exactly one research question, when a research question under an objective has more than one variable, when a hypothesis has fewer than two variables, and when a hypothesis covers the same variables as a research question.
 
 **Start from the thesis.** `methodmatch skeleton thesis.docx -o study.json` reads the numbered items under the headings containing "Objectives", "Research Questions" and "Hypotheses" and writes a study file with `O1…`, `RQ1…`, `H01…` and their text, linking objectives to questions one to one when the counts match. The `.docx` is only read and is never overwritten. Fill in the variables, methods, analyses and findings, then run `check`.
@@ -94,7 +98,7 @@ The HTML report has a row per finding with the item (question, hypothesis or rec
 
 All commands take `-o report.json`, `--html report.html` and `--strict`. Exit codes: 0 completed, 1 `--strict` and any finding other than `LINKS_COMPLETE`, 2 unusable input, 3 `--min-coverage` was not met.
 
-**Coverage.** The report has a `coverage` object and a line on stderr, for example `coverage: decided 12 of 12 questions` ("questions and hypotheses" when there are hypotheses). Every declared question and hypothesis is checked, so the count is the number of them; the `notes` say that suitability of the design, sample and analysis is not assessed. With no questions there are no items, `NEEDS_REVIEW` is reported, and `--min-coverage PCT` exits 3.
+**Coverage.** The report has a `coverage` object and a line on stderr, for example `coverage: decided 12 of 12 questions` ("questions and hypotheses" when there are hypotheses). A question or hypothesis is decided when all its links can be followed. It is undecided when it points at a method, analysis, variable, finding or objective that does not exist (`links to unknown records`) or names neither a method nor an analysis (`no method or analysis declared`), so `--min-coverage` now fails on a study file with dangling links. The `notes` say that suitability of the design, sample and analysis is not assessed. With no questions there are no items, `NEEDS_REVIEW` is reported, and `--min-coverage PCT` exits 3.
 
 ## Limits
 

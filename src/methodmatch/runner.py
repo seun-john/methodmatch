@@ -43,6 +43,7 @@ ITEM_KEYS = (
     "objective",
     "hypothesis",
     "question",
+    "section",
     "method",
     "analysis",
     "variable",

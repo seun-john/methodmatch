@@ -13,6 +13,10 @@ from .core import InputError, coverage, finding, report, require
 
 KINDS = ("questions", "objectives", "variables", "methods", "analyses", "findings")
 STAGES = ("thesis", "proposal")
+VARIABLE_TYPES = ("categorical", "binary", "ordinal", "continuous")
+# Reasons a question or hypothesis could not have its links checked (coverage).
+UNKNOWN_LINKS = "links to unknown records"
+NO_METHOD_OR_ANALYSIS = "no method or analysis declared"
 
 
 def _index(data: dict[str, Any], key: str, optional: bool = False) -> dict[str, dict[str, Any]]:
@@ -89,6 +93,7 @@ def methodmatch(
     alignment: list[dict[str, Any]] = []
     used: dict[str, set[str]] = {k: set() for k in KINDS}
     pointed_at: set[str] = set()  # objectives named by a hypothesis or question's objective_ids
+    undecided: dict[str, int] = {}
 
     for kind, qid, question in items:
         where = f"{'questions' if kind == 'question' else 'hypotheses'}[{qid}]"
@@ -215,6 +220,10 @@ def methodmatch(
                     }
                 )
         used["objectives"].update(objective_ids)
+        if any(p["problem"].startswith("unknown_") for p in problems):
+            undecided[UNKNOWN_LINKS] = undecided.get(UNKNOWN_LINKS, 0) + 1
+        elif not method_ids and not analysis_ids:
+            undecided[NO_METHOD_OR_ANALYSIS] = undecided.get(NO_METHOD_OR_ANALYSIS, 0) + 1
         row = {
             f"{kind}_id": qid,
             "objective_ids": objective_ids,
@@ -318,6 +327,8 @@ def methodmatch(
                         method=mid,
                     )
                 )
+    out.extend(_test_mismatches(variables, analyses))
+    out.extend(_instrument(data, objectives, questions, variables))
     if design_rules:
         out.extend(_design_rules(objectives, questions, hypotheses))
     if not questions:
@@ -328,16 +339,134 @@ def methodmatch(
         coverage=coverage(
             "questions and hypotheses" if hypotheses else "questions",
             len(items),
-            len(items),
+            len(items) - sum(undecided.values()),
+            reasons=undecided,
             notes=[
-                "every declared question and hypothesis was checked; whether the design, "
-                "sample and analysis suit it is not assessed"
+                "a question or hypothesis is decided when all its links could be followed; "
+                "whether the design, sample and analysis suit it is not assessed"
             ],
         ),
         alignment=alignment,
         stage=stage,
         scope="declared links only; does not assess design, sampling, measures, causality or statistics",
     )
+
+
+def _variable_types(variables: dict[str, dict[str, Any]]) -> dict[str, str]:
+    types = {}
+    for ident, row in variables.items():
+        kind = row.get("type")
+        if kind is None:
+            continue
+        if kind not in VARIABLE_TYPES:
+            raise InputError(
+                f"variables[{ident}]: 'type' must be one of {', '.join(VARIABLE_TYPES)}"
+            )
+        types[ident] = kind
+    return types
+
+
+def _test_problem(test: str, kinds: list[tuple[str, str]]) -> str | None:
+    """Why `test` does not suit variables of these types, or None. Unknown tests are not judged."""
+    of = {k: [v for v, t in kinds if t == k] for k in VARIABLE_TYPES}
+    continuous = of["continuous"]
+    grouping = of["binary"] + of["categorical"]
+    if test == "chi_square":
+        if continuous:
+            return f"chi-square needs categorical variables; {', '.join(continuous)} is continuous"
+        if len(kinds) < 2:
+            return "chi-square needs two categorical variables"
+    elif test == "t_test":
+        if not continuous or not of["binary"]:
+            return "a t-test needs a continuous outcome and a two-group (binary) variable"
+    elif test == "anova":
+        if not continuous or not grouping:
+            return "ANOVA needs a continuous outcome and a grouping variable"
+    elif test == "correlation":
+        if len(kinds) < 2 or grouping:
+            return "correlation needs two continuous or ordinal variables" + (
+                f"; {', '.join(grouping)} is categorical" if grouping else ""
+            )
+    elif test == "logistic_regression":
+        if not of["binary"]:
+            return "logistic regression needs a binary outcome"
+    return None
+
+
+def _test_mismatches(
+    variables: dict[str, dict[str, Any]], analyses: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Analyses whose declared `test` cannot be run on their variables' declared types.
+
+    Only judged when the analysis names a test and every one of its variables has a type."""
+    types = _variable_types(variables)
+    out = []
+    for ident, row in analyses.items():
+        test = row.get("test")
+        if test is None:
+            continue
+        if not isinstance(test, str):
+            raise InputError(f"analyses[{ident}]: 'test' must be a string")
+        var_ids = [v for v in _links(row, "variable_ids") if v in variables]
+        if not var_ids or any(v not in types for v in var_ids):
+            continue
+        reason = _test_problem(test, [(v, types[v]) for v in var_ids])
+        if reason:
+            out.append(
+                finding(
+                    "TEST_MISMATCH",
+                    "The analysis's test does not suit the types of its variables.",
+                    analysis=ident,
+                    test=test,
+                    variables={v: types[v] for v in var_ids},
+                    reason=reason,
+                )
+            )
+    return out
+
+
+def _instrument(
+    data: dict[str, Any],
+    objectives: dict[str, dict[str, Any]],
+    questions: dict[str, dict[str, Any]],
+    variables: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """With an `instrument` list (questionnaire sections and the variables they measure),
+    report each objective whose questions' variables no section measures."""
+    sections = _index(data, "instrument", optional=True)
+    if not sections:
+        return []
+    out = []
+    measured: set[str] = set()
+    for ident, row in sections.items():
+        for vid in _links(row, "variable_ids", f"instrument[{ident}]"):
+            if vid in variables:
+                measured.add(vid)
+            else:
+                out.append(
+                    finding(
+                        "UNKNOWN_VARIABLE",
+                        "A questionnaire section names an unknown variable.",
+                        section=ident,
+                        variable=vid,
+                    )
+                )
+    for ident, row in objectives.items():
+        needed: list[str] = []
+        for qid in _links(row, "question_ids"):
+            for vid in _links(questions.get(qid, {}), "variable_ids"):
+                if vid in variables and vid not in measured and vid not in needed:
+                    needed.append(vid)
+        if needed:
+            out.append(
+                finding(
+                    "UNMEASURED_OBJECTIVE",
+                    "No questionnaire section measures this objective's variables.",
+                    objective=ident,
+                    variables=needed,
+                )
+            )
+    return out
 
 
 def _design_rules(
