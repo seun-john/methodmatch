@@ -141,7 +141,7 @@ def test_orphan_messages_use_correct_singular_nouns() -> None:
         if f["status"].startswith("ORPHAN_")
     }
     assert messages == {
-        "ORPHAN_VARIABLE": "No question uses this variable.",
+        "ORPHAN_VARIABLE": "No question, hypothesis or analysis uses this variable.",
         "ORPHAN_METHOD": "No question uses this method.",
         "ORPHAN_ANALYSIS": "No question uses this analysis.",
         "ORPHAN_FINDING": "No question uses this finding.",
