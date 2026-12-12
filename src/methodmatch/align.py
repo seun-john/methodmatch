@@ -387,9 +387,8 @@ def _test_problem(test: str, kinds: list[tuple[str, str]]) -> str | None:
             return "correlation needs two continuous or ordinal variables" + (
                 f"; {', '.join(grouping)} is categorical" if grouping else ""
             )
-    elif test == "logistic_regression":
-        if not of["binary"]:
-            return "logistic regression needs a binary outcome"
+    elif test == "logistic_regression" and not of["binary"]:
+        return "logistic regression needs a binary outcome"
     return None
 
 

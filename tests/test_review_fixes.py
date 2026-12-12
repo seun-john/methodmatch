@@ -426,8 +426,12 @@ def test_cli_min_coverage_fails_when_links_cannot_be_checked(tmp_path: Path) -> 
 # Missing feature 3: variable types and a simple test/variable compatibility check.
 def typed(**tests: str) -> dict[str, Any]:
     data = study()
-    kinds = {"knowledge": "continuous", "utilisation": "binary", "education": "categorical",
-             "age": "continuous"}
+    kinds = {
+        "knowledge": "continuous",
+        "utilisation": "binary",
+        "education": "categorical",
+        "age": "continuous",
+    }
     for row in data["variables"]:
         row["type"] = kinds[row["id"]]
     for row in data["analyses"]:
@@ -492,8 +496,11 @@ def test_instrument_that_misses_an_objective_is_flagged() -> None:
             {"id": "B", "name": "Knowledge", "variable_ids": ["knowledge"]},
         ]
     )
-    found = [f["evidence"] for f in methodmatch(data)["findings"]
-             if f["status"] == "UNMEASURED_OBJECTIVE"]
+    found = [
+        f["evidence"]
+        for f in methodmatch(data)["findings"]
+        if f["status"] == "UNMEASURED_OBJECTIVE"
+    ]
     assert found == [{"objective": "O2", "variables": ["utilisation"]}]
 
 
@@ -511,6 +518,7 @@ def test_instrument_covering_every_objective_passes(tmp_path: Path) -> None:
 
 def test_instrument_naming_an_unknown_variable_is_flagged() -> None:
     data = study(instrument=[{"id": "A", "variable_ids": ["knowledge", "utilisation", "iq"]}])
-    found = [f["evidence"] for f in methodmatch(data)["findings"]
-             if f["status"] == "UNKNOWN_VARIABLE"]
+    found = [
+        f["evidence"] for f in methodmatch(data)["findings"] if f["status"] == "UNKNOWN_VARIABLE"
+    ]
     assert found == [{"section": "A", "variable": "iq"}]
