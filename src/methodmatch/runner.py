@@ -34,12 +34,57 @@ class Command:
     protect: tuple[str, ...] = ()
 
 
+# Evidence keys that name the record a finding is about, most specific first.
+ITEM_KEYS = (
+    "question_id",
+    "hypothesis_id",
+    "record_id",
+    "record",
+    "objective",
+    "hypothesis",
+    "question",
+    "section",
+    "method",
+    "analysis",
+    "variable",
+)
+
+
+def _text(value: Any) -> str:
+    if isinstance(value, list):
+        return ", ".join(_text(v) for v in value)
+    if isinstance(value, dict):
+        return "; ".join(f"{k}: {_text(v)}" for k, v in value.items())
+    return str(value)
+
+
+def finding_item(evidence: dict[str, Any]) -> tuple[str, str]:
+    """(item, details) for the HTML table: which record, and what is wrong with it."""
+    key = next((k for k in ITEM_KEYS if evidence.get(k) not in (None, "", [])), None)
+    item = _text(evidence[key]) if key else ""
+    if "missing" in evidence or "issues" in evidence:
+        parts = []
+        if evidence.get("missing"):
+            parts.append("missing: " + _text(evidence["missing"]))
+        parts.extend(str(i) for i in evidence.get("issues") or [])
+        return item, "; ".join(parts)
+    rest = {
+        k: v
+        for k, v in evidence.items()
+        if k != key and k != "problems" and v not in (None, "", [])
+    }
+    return item, _text(rest)
+
+
 def render_html(result: dict[str, Any]) -> str:
     title = html.escape(str(result["tool"]))
-    rows = "".join(
-        f"<tr><td>{html.escape(str(f['status']))}</td><td>{html.escape(str(f['message']))}</td></tr>"
-        for f in result["findings"]
-    )
+    rows = ""
+    for f in result["findings"]:
+        item, details = finding_item(f.get("evidence") or {})
+        rows += (
+            f"<tr><td>{html.escape(str(f['status']))}</td><td>{html.escape(item)}</td>"
+            f"<td>{html.escape(str(f['message']))}</td><td>{html.escape(details)}</td></tr>"
+        )
     payload = html.escape(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
     cov = result.get("coverage")
     coverage_line = f"<p>{html.escape(describe_coverage(cov))}</p>" if cov else ""
@@ -56,7 +101,8 @@ def render_html(result: dict[str, Any]) -> str:
         f"<title>{title} report</title><style>{style}</style>"
         f"<h1>{title}</h1><small>MethodMatch {html.escape(VERSION)}</small>"
         f"{coverage_line}"
-        f"<table><tr><th>Status</th><th>Observation</th></tr>{rows}</table>"
+        "<table><tr><th>Status</th><th>Item</th><th>Observation</th><th>Details</th></tr>"
+        f"{rows}</table>"
         f"<h2>Evidence and scope</h2><pre>{payload}</pre></html>"
     )
 
